@@ -2401,10 +2401,8 @@ function ongletMarches(hote){
   if (PEA && PEA.total && PEA.total.engage) {
     const tr = PEA.tri || {};
     const s1 = section(hote, "Ce que le PEA a rapporté",
-      "L'argent versé et ce que le marché y a ajouté, séparés. La hauteur totale "
-      + "est la valeur du PEA ; la bande du haut est le gain. La courbe part du "
-      + "premier achat ; la valeur, elle, n'est connue qu'à partir du premier mois "
-      + "relevé.");
+      "L'argent versé depuis l'ouverture et ce que le marché y a ajouté, séparés. La "
+      + "hauteur totale est la valeur du PEA ; la bande du haut est le gain.");
     // La variation du dernier mois, et de quoi elle est faite : un apport est
     // de l'argent versé, l'effet de marché est ce que les titres ont fait seuls.
     const S = PEA.serie, k = S.mois.length - 1;
@@ -2412,15 +2410,27 @@ function ongletMarches(hote){
     const dVal = (k > 0 && S.valeur[k] != null && S.valeur[k - 1] != null)
       ? S.valeur[k] - S.valeur[k - 1] : null;
     tuiles(s1, [
-      [eur(PEA.total.engage), "Capital engagé"],
-      [eur(PEA.total.valeur), "Valeur au " + PEA.arret],
+      [eur(PEA.total.engage), "Versé depuis l'ouverture"],
+      [eur(PEA.total.valeur), "Valeur au " + (PEA.date_valeur
+        ? PEA.date_valeur.split("-").reverse().join("/") : PEA.arret)],
       [eurS(PEA.total.gain), "Gain", PEA.total.gain >= 0 ? "pos" : "neg"],
       [dVal == null ? "—" : eurS(dVal), prec ? "vs " + prec : "vs le mois d'avant",
        dVal >= 0 ? "pos" : "neg"],
-      [tr.taux == null ? "—" : n1.format(tr.taux * 100) + " %",
-       tr.plafond ? "TRI par an, au plus" : "TRI par an",
-       tr.taux >= 0 ? "pos" : "neg"],
+      // Une fourchette quand la date des plus anciens versements n'est pas connue :
+      // un seul chiffre laisserait croire à une précision qu'on n'a pas.
+      [tr.plancher != null && tr.plafond != null
+         ? n1.format(tr.plancher * 100) + " à " + n1.format(tr.plafond * 100) + " %"
+         : tr.taux == null ? "—" : n1.format(tr.taux * 100) + " %",
+       tr.plancher != null ? "TRI par an, fourchette" : "TRI par an",
+       (tr.plancher != null ? tr.plancher : tr.taux) >= 0 ? "pos" : "neg"],
     ]);
+    if (PEA.total.realise != null) {
+      note(s1, "Le gain de " + eur(PEA.total.gain) + " se compose de "
+        + eur(PEA.total.latent) + " de plus-values latentes et de "
+        + eur(PEA.total.realise) + " déjà encaissés lors des ventes puis réinvestis. "
+        + "C'est pourquoi le prix de revient des lignes (" + eur(PEA.total.revient)
+        + ") dépasse ce qui a été versé : il contient ce gain recyclé.");
+    }
     if (dVal != null) {
       const ap = S.apport[k], mk = S.marche[k];
       note(s1, "Sur le dernier mois, " + (ap ? "un apport de " + eurS(ap) : "aucun apport")
@@ -2433,16 +2443,15 @@ function ongletMarches(hote){
     const g1 = grille(s1);
     const f1 = figure(g1, "c7");
     chartPEA(f1);
-    legende(f1, [[css("--c1"), "Capital engagé"], [css("--c3"), "Gain"]], true);
+    legende(f1, [[css("--c1"), "Versé"], [css("--c3"), "Gain"]], true);
     // La période antérieure tient en une phrase et deux chiffres. Tracée, elle
     // s'écrasait contre la ligne de base et ne montrait rien.
     const p1 = PEA.serie.valeur.findIndex(v => v != null);
     if (p1 > 0) {
-      note(f1, "Le graphique part du premier mois relevé. Avant lui, "
-        + eur(PEA.serie.engage[p1 - 1]) + " avaient été versés en " + p1 + " mois — "
-        + "trop peu, à côté des " + eur(PEA.serie.apport[p1]) + " du seul mois de "
-        + PEA.serie.mois[p1] + ", pour tenir sur la même échelle. Le taux de "
-        + "rendement, lui, compte bien toute la période.");
+      note(f1, "Le graphique part du premier mois dont la valeur est relevée, "
+        + PEA.serie.mois[p1] + ". Avant lui, " + eur(PEA.serie.engage[p1 - 1])
+        + " avaient déjà été versés depuis l'ouverture du PEA. Le gain et le taux de "
+        + "rendement, eux, couvrent toute la période.");
     }
 
     const f2 = figure(g1, "c5");
@@ -2451,7 +2460,7 @@ function ongletMarches(hote){
         label: p.label, investi: p.pru * p.quantite,
         valeur: prixDe(p).prix * p.quantite,
       })).concat([{label: "Ensemble du PEA", investi, valeur: valoPRU}]));
-      legende(f2, [[css("--c1"), "Capital investi"], [css("--in"), "Plus-value latente"]],
+      legende(f2, [[css("--c1"), "Prix de revient"], [css("--in"), "Plus-value latente"]],
         true);
       note(f2, "Au cours du jour, ligne par ligne — l'aire de gauche, elle, s'arrête "
         + "au dernier mois relevé.");
@@ -2466,12 +2475,16 @@ function ongletMarches(hote){
       + "Verser n'est pas gagner : ces montants n'entrent pas dans le gain, ils "
       + "en sont le dénominateur.");
 
-    tableau(s1, ["Ligne", "Engagé", "Valeur", "Gain"], PEA.lignes.map(l => ({
-      cellules: [esc(nom(l.label)), {v: eur(l.engage)}, {v: eur(l.valeur)},
-                 {v: eurS(l.gain), cl: l.gain >= 0 ? "pos" : "neg"}],
-    })).concat([{cl: "tot", cellules: ["Total", {v: eur(PEA.total.engage)},
-      {v: eur(PEA.total.valeur)},
-      {v: eurS(PEA.total.gain), cl: PEA.total.gain >= 0 ? "pos" : "neg"}]}]));
+    // Le tableau parle des lignes détenues : prix de revient et plus-value
+    // latente. Le versé et le gain total sont dans les tuiles, pas ici.
+    const valTitres = PEA.lignes.reduce((a, l) => a + (l.valeur || 0), 0);
+    tableau(s1, ["Ligne", "Prix de revient", "Valeur", "Plus-value latente"],
+      PEA.lignes.map(l => ({
+        cellules: [esc(nom(l.label)), {v: eur(l.revient)}, {v: eur(l.valeur)},
+                   {v: eurS(l.latent), cl: l.latent >= 0 ? "pos" : "neg"}],
+      })).concat([{cl: "tot", cellules: ["Titres", {v: eur(PEA.total.revient)},
+        {v: eur(valTitres)},
+        {v: eurS(PEA.total.latent), cl: PEA.total.latent >= 0 ? "pos" : "neg"}]}]));
 
     note(s1, "Le TRI est le taux annuel qui, appliqué à chaque versement depuis sa "
       + "propre date, reconstitue le gain. Deux mille euros placés il y a deux ans "
@@ -2481,8 +2494,8 @@ function ongletMarches(hote){
       + "mois de hausse donne un chiffre plus spectaculaire que durable.");
     if (PEA.note) note(s1, PEA.note);
     if (PEA.total.especes) {
-      note(s1, "À quoi s'ajoutent " + eur(PEA.total.especes) + " d'espèces sur le PEA, "
-        + "qui ne sont ni engagées ni productives.");
+      note(s1, "La valeur comprend " + eur(PEA.total.especes) + " d'espèces sur le PEA, "
+        + "versées mais pas encore investies.");
     }
   } else if (avecPRU.length) {
     // Repli tant que le relevé d'opérations n'est pas dans le dépôt.
