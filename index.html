@@ -757,7 +757,7 @@ function barreEmpilee(parent, items){
 /* Capital investi puis plus-value, bout à bout. La longueur totale est la valeur
    d'aujourd'hui quand on gagne, le capital investi quand on perd : dans les deux
    cas la barre se lit depuis zéro, et l'écart au PRU se voit. */
-function barresInvesti(parent, lignes){
+function barresInvesti(parent, lignes, libelleBase){
   const max = Math.max.apply(null, lignes.map(l =>
     Math.max(l.investi || 0, l.valeur || 0))) || 1;
   const d = document.createElement("div");
@@ -778,7 +778,7 @@ function barresInvesti(parent, lignes){
       + `<span class="seg" style="width:${ecart / max * 100}%;background:${
           gain ? css("--in") : css("--out")}"></span>`
       + `</div>`
-      + `<div class="sous">investi ${esc(eur(l.investi))}</div></div>`;
+      + `<div class="sous">${esc(libelleBase || "investi")} ${esc(eur(l.investi))}</div></div>`;
   }).join("");
   parent.appendChild(d);
   return d;
@@ -2513,12 +2513,12 @@ function ongletMarches(hote){
       + "pas de taux de rendement.");
   }
 
-  // --- crypto : pas de prix de revient dans le classeur, donc valeur et composition
+  // --- crypto : la valeur dans le temps, et la plus-value là où une base existe
   const ccry = DATA.classes.find(c => c.cle === "crypto");
   if (ccry) {
     const s2 = section(hote, "La crypto dans le temps",
-      "Le classeur ne garde pas de prix d'achat pour les cryptos : ce qui se suit "
-      + "ici, c'est la valeur, pas la plus-value.");
+      "La valeur de la poche mois par mois, et la plus ou moins-value sur les "
+      + "portefeuilles dont on connaît la valeur d'arrivée des jetons.");
     const g2 = grille(s2);
     const f3 = figure(g2, "c7");
     f3.innerHTML = '<span class="eyebrow">Valeur de la poche crypto</span>';
@@ -2547,6 +2547,34 @@ function ongletMarches(hote){
       secondaire: fmtQte(j.quantite) + (j.variation != null
         ? ", " + (j.variation > 0 ? "+" : "") + n1.format(j.variation) + " % sur 24 h" : ""),
     })));
+
+    // La base n'est pas un prix d'achat : c'est la valeur des jetons le jour où ils
+    // sont arrivés dans le portefeuille. Seules les positions qui en portent une
+    // entrent ici ; les autres sont nommées, pour que l'absence se voie.
+    const avecCout = PF.positions.filter(p => p.classe === "Crypto" && p.cout);
+    if (avecCout.length) {
+      const valeurDe = p => { const c = prixDe(p); return c ? c.prix * p.quantite : p.valeur_tracker; };
+      const lignesPV = avecCout.map(p => ({label: p.label, investi: p.cout, valeur: valeurDe(p)}))
+        .sort((a, b) => b.investi - a.investi);
+      const totC = lignesPV.reduce((a, l) => a + l.investi, 0);
+      const totV = lignesPV.reduce((a, l) => a + l.valeur, 0);
+      const wallet = l => (l.split(" — ")[1] || "").trim();
+      const couverts = [...new Set(avecCout.map(p => wallet(p.label)))].filter(Boolean);
+      const sansBase = [...new Set(PF.positions
+        .filter(p => p.classe === "Crypto" && !p.cout).map(p => wallet(p.label)))].filter(Boolean);
+      const f5 = figure(g2, "c12");
+      f5.appendChild(Object.assign(document.createElement("h3"),
+        {textContent: "Plus ou moins-value" + (couverts.length ? ", " + couverts.join(" et ") : ""),
+         style: "font-size:15px"}));
+      barresInvesti(f5, lignesPV.concat([{label: "Ensemble", investi: totC, valeur: totV}]),
+        "à l'arrivée");
+      legende(f5, [[css("--c1"), "Valeur à l'arrivée"], [css("--out"), "Moins-value"],
+        [css("--in"), "Plus-value"]], true);
+      note(f5, "La base est la valeur des jetons le jour de leur arrivée dans le "
+        + "portefeuille, pas le prix payé à l'achat : un transfert fait longtemps après "
+        + "l'achat déplace la base. Valeur actuelle au cours du jour."
+        + (sansBase.length ? " Sans base pour l'instant : " + sansBase.join(", ") + "." : ""));
+    }
   }
 
   // --- tableaux par classe
