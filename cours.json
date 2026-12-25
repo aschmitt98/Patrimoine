@@ -1,5 +1,5 @@
 {
- "maj": "2026-12-24T22:10:31+00:00",
+ "maj": "2026-12-25T22:09:46+00:00",
  "yahoo": {
   "WPEA.PA": {
    "prix": 7.118,
@@ -23,24 +23,24 @@
  },
  "coingecko": {
   "bitcoin": {
-   "prix": 45439,
+   "prix": 46693,
    "devise": "EUR",
-   "variation": 2.888
+   "variation": 2.726
   },
   "ethereum": {
-   "prix": 1447.12,
+   "prix": 1489.34,
    "devise": "EUR",
-   "variation": 0.899
+   "variation": 2.894
   },
   "chainlink": {
-   "prix": 7.34,
+   "prix": 7.4,
    "devise": "EUR",
-   "variation": 1.903
+   "variation": 0.726
   },
   "solana": {
-   "prix": 56.39,
+   "prix": 57.42,
    "devise": "EUR",
-   "variation": 1.824
+   "variation": 1.784
   }
  },
  "erreurs": {
