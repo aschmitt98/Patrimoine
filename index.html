@@ -1912,6 +1912,28 @@ function cascade(hote, etapes, label){
   hote.appendChild(s);
 }
 
+/* Copropriété payée depuis le 1er janvier de l'année affichée, jusqu'au mois j.
+   Un cumul réel et non une moyenne mensuelle : les appels sont trimestriels, et une
+   moyenne sur une année incomplète annoncerait un coût faux. */
+function copropriete(im, j){
+  const c = im.copropriete;
+  if (!c) return null;
+  const an = m => m.split(" ").pop();
+  const annee = an(im.mois[j]);
+  const rangs = im.mois.map((m, k) => k).filter(k => k <= j && an(im.mois[k]) === annee);
+  const appels = rangs.filter(k => c.valeurs[k])
+    .map(k => ({mois: im.mois[k], montant: c.valeurs[k]}));
+  const rec = DATA.reconciliation;
+  const loyer = rec.tresorerie.find(l => /loyer/i.test(l.label));
+  const loyers = !loyer ? 0 : rangs.reduce((a, k) => {
+    const r = rec.mois.indexOf(im.mois[k]);
+    return a + (r < 0 ? 0 : loyer.valeurs[r] || 0);
+  }, 0);
+  const premier = im.mois[rangs[0]];
+  return {annee, appels, loyers, total: appels.reduce((a, x) => a + x.montant, 0),
+    debut: /^janv/i.test(premier) ? null : premier.toLowerCase()};
+}
+
 function ongletImmo(hote){
   const im = DATA.immobilier, ms = im.mois, i = idx(ms, moisSel());
   const j = i < 0 ? ms.length - 1 : i;
@@ -1927,12 +1949,12 @@ function ongletImmo(hote){
     + n1.format(eq / val * 100) + " % détenu</span></div>";
   hote.appendChild(hero);
 
-  const cf = im.net;
+  const cf = im.net, cp = copropriete(im, j);
   tuiles(hote, [
     [eur(im.cashflow[0].mois), "Loyers encaissés"],
     [eurS(cf.mois), "Cash-flow net", cf.mois >= 0 ? "pos" : "neg"],
     [eur(cf.annuel), "Sur 12 mois"],
-  ]);
+  ].concat(cp ? [[eur(cp.total), "Copropriété payée en " + cp.annee]] : []));
 
   let s = section(hote, "Ce qui est à toi, ce qui est à la banque",
     "La valeur de l'appartement ne bouge pas. Ce qui bouge, c'est la part remboursée.");
@@ -1951,6 +1973,21 @@ function ongletImmo(hote){
     .concat([{label: "Net", valeur: cf.mois, type: "end"}]),
     "Cascade du loyer brut au cash-flow net mensuel");
   if (cf.note) note(f, cf.note);
+
+  if (cp) {
+    s = section(hote, "Charges de copropriété — " + cp.annee,
+      "Ce qui a réellement été prélevé, au mois du prélèvement.");
+    f = figure(s);
+    if (cp.appels.length) {
+      barresH(f, cp.appels.map(a => ({label: a.mois, valeur: a.montant})));
+    }
+    note(f, (cp.appels.length
+      ? `${eur(cp.total)} en ${cp.appels.length} mois de prélèvement`
+        + (cp.loyers ? `, soit ${n1.format(cp.total / cp.loyers * 100)} % des loyers `
+          + "encaissés sur la période. " : ". ")
+      : "Aucun prélèvement pour l'instant. ")
+      + (cp.debut ? `Le suivi commence en ${cp.debut} : les appels d'avant n'y sont pas.` : ""));
+  }
 
   s = section(hote, "Détail du financement", "", "immo-financement");
   tableau(s, ["Poste", ms[j], j ? "Δ vs " + ms[j - 1] : "Δ"],
